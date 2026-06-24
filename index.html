@@ -1,0 +1,2235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>怪兽训练师 Demo</title>
+  <style>
+    :root {
+      --bg: #1a1c2c;
+      --panel: #2d3047;
+      --text: #f4f4f4;
+      --accent: #ff9f43;
+      --danger: #ee5253;
+      --success: #10ac84;
+      --info: #54a0ff;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 12px;
+      touch-action: manipulation;
+    }
+
+    h1 { margin-bottom: 8px; font-size: 1.5rem; color: var(--accent); }
+
+    .game-container {
+      width: 100%;
+      max-width: 720px;
+      background: var(--panel);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #87ce70;
+      image-rendering: pixelated;
+    }
+
+    .ui-panel {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+    }
+
+    .status-bar span { display: flex; align-items: center; gap: 6px; }
+
+    .message-log {
+      min-height: 80px;
+      max-height: 100px;
+      overflow-y: auto;
+      background: rgba(0,0,0,0.25);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+
+    .message-log p { margin-bottom: 4px; opacity: 0.85; }
+    .message-log p:last-child { opacity: 1; font-weight: 600; }
+
+    .controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .controls.wide { grid-template-columns: repeat(4, 1fr); }
+
+    button {
+      padding: 12px 6px;
+      border: none;
+      border-radius: 10px;
+      background: #3e4360;
+      color: var(--text);
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.05s, background 0.15s;
+      min-height: 44px;
+      user-select: none;
+    }
+
+    button:hover { background: #4e5475; }
+    button:active { transform: scale(0.96); }
+    button.primary { background: var(--accent); color: #1a1c2c; }
+    button.primary:hover { background: #ffb366; }
+    button.danger { background: var(--danger); }
+    button.success { background: var(--success); }
+    button.info { background: var(--info); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .hint { font-size: 0.78rem; opacity: 0.7; text-align: center; margin-top: 6px; }
+
+    .starter-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .resume-btn { grid-column: span 3; }
+
+    .starter-card {
+      background: rgba(0,0,0,0.2);
+      border-radius: 12px;
+      padding: 12px 6px;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
+    }
+
+    .starter-card:hover { background: rgba(0,0,0,0.35); transform: translateY(-2px); }
+    .starter-card .emoji { font-size: 2rem; display: block; margin-bottom: 4px; }
+
+    .type-tag {
+      display: inline-block;
+      font-size: 0.65rem;
+      padding: 2px 7px;
+      border-radius: 99px;
+      margin-top: 3px;
+      font-weight: 700;
+    }
+
+    .type-fire { background: #ff6b6b; }
+    .type-water { background: #48dbfb; color: #1a1c2c; }
+    .type-grass { background: #1dd1a1; color: #1a1c2c; }
+    .type-electric { background: #feca57; color: #1a1c2c; }
+    .type-normal { background: #c8d6e5; color: #1a1c2c; }
+    .type-dragon { background: #7d3cff; }
+
+    .dpad {
+      display: none;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      width: 150px;
+      margin: 0 auto;
+    }
+
+    .dpad button {
+      min-height: 48px;
+      font-size: 1.4rem;
+      padding: 0;
+    }
+
+    .dpad .empty { visibility: hidden; }
+
+    @media (max-width: 640px) {
+      body { padding: 8px; }
+      h1 { font-size: 1.2rem; }
+      .controls.wide { grid-template-columns: repeat(3, 1fr); }
+      .starter-grid { grid-template-columns: repeat(2, 1fr); }
+      .resume-btn { grid-column: span 2; }
+      .dpad { display: grid; }
+      .message-log { max-height: 80px; font-size: 0.85rem; }
+    }
+  </style>
+</head>
+<body>
+  <h1>🎮 怪兽训练师 Demo</h1>
+  <div class="game-container">
+    <canvas id="gameCanvas" width="720" height="540"></canvas>
+    <div class="ui-panel">
+      <div class="status-bar" id="statusBar">
+        <span>👤 训练师</span>
+        <span>🎒 怪兽球: <strong id="ballCount">5</strong></span>
+      </div>
+      <div class="message-log" id="messageLog">
+        <p>欢迎来到怪兽世界！选择你的第一只伙伴。</p>
+      </div>
+      <div class="controls" id="controls"></div>
+      <div class="dpad" id="dpad">
+        <button class="empty"></button>
+        <button data-dir="up">⬆️</button>
+        <button class="empty"></button>
+        <button data-dir="left">⬅️</button>
+        <button data-dir="down">⬇️</button>
+        <button data-dir="right">➡️</button>
+      </div>
+      <div class="hint" id="hint">点击上方卡片选择初始怪兽</div>
+    </div>
+  </div>
+
+  <script>
+    // ========================
+    // 音效系统（Web Audio API，无外部资源）
+    // ========================
+    class Sound {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.init();
+      }
+
+      init() {
+        try {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) this.ctx = new AudioContext();
+          else this.enabled = false;
+        } catch (e) {
+          this.enabled = false;
+        }
+      }
+
+      ensureReady() {
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playTone(freq, type, duration, vol = 0.08, slideTo = null) {
+        if (!this.enabled || !this.ctx) return;
+        this.ensureReady();
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+        }
+        gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+      }
+
+      playNoise(duration, vol = 0.08) {
+        if (!this.enabled || !this.ctx) return;
+        this.ensureReady();
+        const bufferSize = this.ctx.sampleRate * duration;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.max(0, 1 - i / bufferSize);
+        }
+        const src = this.ctx.createBufferSource();
+        const gain = this.ctx.createGain();
+        src.buffer = buffer;
+        gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        src.connect(gain);
+        gain.connect(this.ctx.destination);
+        src.start();
+      }
+
+      playAttack() { this.playTone(300, 'square', 0.12, 0.08, 600); }
+      playHit() { this.playNoise(0.15, 0.1); }
+      playBuff() { this.playTone(440, 'sine', 0.3, 0.08, 880); setTimeout(() => this.playTone(880, 'sine', 0.3, 0.06, 1320), 120); }
+      playDebuff() { this.playTone(220, 'sawtooth', 0.35, 0.1, 110); }
+      playCatch() { this.playTone(600, 'sine', 0.1, 0.08, 900); setTimeout(() => this.playTone(900, 'sine', 0.15, 0.08, 1200), 100); }
+      playCatchFail() { this.playTone(300, 'sawtooth', 0.25, 0.08, 150); }
+      playLevelUp() {
+        [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.playTone(f, 'square', 0.15, 0.08), i * 100));
+      }
+      playBoss() { this.playTone(150, 'sawtooth', 0.6, 0.1, 80); }
+      playEncounter() { this.playTone(220, 'sawtooth', 0.3, 0.08, 150); }
+      playTransform() {
+        [150, 100, 80, 120, 80].forEach((f, i) => setTimeout(() => this.playTone(f, 'sawtooth', 0.3, 0.12), i * 120));
+      }
+      playWin() {
+        [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => this.playTone(f, 'square', 0.2, 0.08), i * 120));
+      }
+      playStep() { this.playTone(120, 'triangle', 0.05, 0.03, 80); }
+      playHeal() { this.playTone(440, 'sine', 0.3, 0.08, 660); }
+      playOpen() { this.playTone(700, 'sine', 0.15, 0.08, 1100); }
+      playBuy() { this.playTone(880, 'sine', 0.1, 0.08); setTimeout(() => this.playTone(1100, 'sine', 0.15, 0.08), 80); }
+      playError() { this.playTone(150, 'sawtooth', 0.2, 0.08, 100); }
+    }
+
+    // ========================
+    // 数据定义
+    // ========================
+    const MONSTERS = {
+      charflame: {
+        name: '小火苗',
+        emoji: '🔥',
+        type: 'fire',
+        hp: 34, maxHp: 34, atk: 8, exp: 0, level: 5,
+        moves: [
+          { name: '抓', power: 1.0, type: 'normal' },
+          { name: '火花', power: 1.3, type: 'fire' }
+        ]
+      },
+      bubblet: {
+        name: '小水泡',
+        emoji: '💧',
+        type: 'water',
+        hp: 38, maxHp: 38, atk: 7, exp: 0, level: 5,
+        moves: [
+          { name: '撞击', power: 1.0, type: 'normal' },
+          { name: '水枪', power: 1.3, type: 'water' }
+        ]
+      },
+      leafpup: {
+        name: '小叶芽',
+        emoji: '🌿',
+        type: 'grass',
+        hp: 36, maxHp: 36, atk: 7, exp: 0, level: 5,
+        moves: [
+          { name: '撞击', power: 1.0, type: 'normal' },
+          { name: '藤鞭', power: 1.3, type: 'grass' }
+        ]
+      },
+      sparkrat: {
+        name: '电电鼠',
+        emoji: '⚡',
+        type: 'electric',
+        hp: 30, maxHp: 30, atk: 9, exp: 0, level: 5,
+        moves: [
+          { name: '撞击', power: 1.0, type: 'normal' },
+          { name: '电击', power: 1.3, type: 'electric' }
+        ]
+      },
+      guolaoshi: {
+        name: '郭老师',
+        emoji: '🤓',
+        type: 'normal',
+        hp: 44, maxHp: 44, atk: 6, exp: 0, level: 5,
+        moves: [
+          { name: '摸摸腿', power: 1.2, type: 'normal' },
+          { name: '哦册那', power: 0, type: 'buff', buff: { atk: 4, duration: 5, name: '哦册那' } }
+        ]
+      }
+    };
+
+    const BOSS = {
+      name: '琼斯顾',
+      emoji: '👴',
+      type: 'normal',
+      hp: 110, maxHp: 110, atk: 8, level: 12,
+      moves: [
+        { name: '保守定价', power: 1.0, type: 'normal' },
+        { name: '算下EVA', power: 0, type: 'buff', buff: { atk: 3, duration: 4, name: '算下EVA' } },
+        { name: '不批', power: 1.6, type: 'normal' }
+      ]
+    };
+
+    const WILD_POOL = [
+      { key: 'leafpup', levelRange: [3, 6] },
+      { key: 'bubblet', levelRange: [3, 6] },
+      { key: 'sparkrat', levelRange: [2, 5] },
+      { key: 'pigeon', levelRange: [2, 5] },
+      { key: 'ratty', levelRange: [2, 4] },
+      { key: 'ximensong', levelRange: [5, 8] }
+    ];
+
+    const WILD_ONLY = {
+      pigeon: { name: '波波鸟', emoji: '🐦', type: 'normal', hp: 26, atk: 6, moves: [{ name: '啄', power: 1.1, type: 'normal' }] },
+      ratty: { name: '小拉达', emoji: '🐀', type: 'normal', hp: 24, atk: 7, moves: [{ name: '啃咬', power: 1.1, type: 'normal' }] },
+      ximensong: {
+        name: '西门宋',
+        emoji: '🧮',
+        type: 'normal',
+        hp: 28,
+        atk: 8,
+        moves: [
+          { name: '涨价50%', power: 0, type: 'buff', buff: { atkPercent: 0.5, duration: 999, name: '涨价50%' } },
+          { name: '医疗通胀', power: 0, type: 'buff', buff: { hpPercent: 0.09, duration: 999, name: '医疗通胀' } },
+          { name: '精准定价', power: 1.0, type: 'normal' }
+        ]
+      }
+    };
+
+    const TYPE_CHART = {
+      fire: { grass: 1.5, water: 0.7, fire: 0.7, dragon: 0.7 },
+      water: { fire: 1.5, grass: 0.7, water: 0.7, dragon: 0.8 },
+      grass: { water: 1.5, fire: 0.7, grass: 0.7, dragon: 0.8 },
+      electric: { water: 1.5, grass: 1.0, dragon: 0.8 },
+      normal: {},
+      dragon: { dragon: 1.2 }
+    };
+
+    const TYPE_COLORS = {
+      fire: '#ff6b6b',
+      water: '#48dbfb',
+      grass: '#1dd1a1',
+      electric: '#feca57',
+      normal: '#c8d6e5',
+      dragon: '#7d3cff'
+    };
+
+    const MAP_TILES = {
+      grass: { emoji: '🌿', color: '#87ce70' },
+      road: { emoji: '', color: '#e0c090' },
+      tree: { emoji: '🌲', color: '#6b9e58', blocked: true },
+      water: { emoji: '🌊', color: '#4facfe', blocked: true },
+      rock: { emoji: '🪨', color: '#8a8a8a', blocked: true },
+      town: { emoji: '🏘️', color: '#c9a86c', town: true },
+      portal: { emoji: '🕳️', color: '#9b59b6', portal: true },
+      rare: { emoji: '✨', color: '#f1c40f', rare: true },
+      mystery: { emoji: '❓', color: '#95a5a6', mystery: true },
+      tallGrass: { emoji: '🌾', color: '#7bc06c', encounter: true },
+      boss: { emoji: '👿', color: '#5a3d5c', blocked: false, boss: true },
+      chest: { emoji: '🎁', color: '#ffd700', event: 'chest' },
+      heal: { emoji: '💗', color: '#ff9ff3', event: 'heal' },
+      elite: { emoji: '💀', color: '#576574', encounter: true, elite: true }
+    };
+
+    // ========================
+    // 地图生成
+    // ========================
+    const MAP_SIZE = 32;
+    const TILE_SIZE = 36;
+    const BOSS_POS = { x: 28, y: 28 };
+
+    function generateMap() {
+      const map = [];
+      for (let y = 0; y < MAP_SIZE; y++) {
+        const row = [];
+        for (let x = 0; x < MAP_SIZE; x++) {
+          const rand = Math.random();
+          if (x === 0 || x === MAP_SIZE - 1 || y === 0 || y === MAP_SIZE - 1) {
+            row.push('tree');
+          } else if (rand < 0.04) {
+            row.push('tree');
+          } else if (rand < 0.08) {
+            row.push('water');
+          } else if (rand < 0.11) {
+            row.push('rock');
+          } else if (rand < 0.115) {
+            row.push('town');
+          } else if (rand < 0.13) {
+            row.push('rare');
+          } else if (rand < 0.145) {
+            row.push('mystery');
+          } else if (rand < 0.40) {
+            row.push('tallGrass');
+          } else {
+            row.push('road');
+          }
+        }
+        map.push(row);
+      }
+      // 出生点安全区
+      for (let y = 1; y <= 4; y++) {
+        for (let x = 1; x <= 4; x++) {
+          map[y][x] = 'road';
+        }
+      }
+      // 通往 BOSS 的道路
+      for (let x = 1; x < BOSS_POS.x; x++) {
+        if (x > 5) map[8][x] = 'road';
+      }
+      for (let y = 8; y < BOSS_POS.y; y++) {
+        map[y][BOSS_POS.x] = 'road';
+      }
+      // BOSS 位置
+      map[BOSS_POS.y][BOSS_POS.x] = 'boss';
+
+      // 随机事件点
+      const eventCount = 7;
+      let placed = 0;
+      while (placed < eventCount) {
+        const ex = 2 + Math.floor(Math.random() * (MAP_SIZE - 4));
+        const ey = 2 + Math.floor(Math.random() * (MAP_SIZE - 4));
+        const tile = map[ey][ex];
+        if (tile === 'road' || tile === 'grass') {
+          const rand = Math.random();
+          if (rand < 0.30) map[ey][ex] = 'chest';
+          else if (rand < 0.70) map[ey][ex] = 'heal';
+          else map[ey][ex] = 'elite';
+          placed++;
+        }
+      }
+
+      // 虫洞传送门（固定两个，互相传送）
+      const portals = [];
+      while (portals.length < 2) {
+        const px = 2 + Math.floor(Math.random() * (MAP_SIZE - 4));
+        const py = 2 + Math.floor(Math.random() * (MAP_SIZE - 4));
+        const tile = map[py][px];
+        if (tile === 'road' || tile === 'grass') {
+          map[py][px] = 'portal';
+          portals.push({ x: px, y: py });
+        }
+      }
+
+      return { map, portals };
+    }
+
+    // ========================
+    // 动画系统
+    // ========================
+    class Animator {
+      constructor() {
+        this.anims = {};
+      }
+
+      set(key, anim) {
+        this.anims[key] = { ...anim, startTime: performance.now() };
+      }
+
+      get(key) {
+        const anim = this.anims[key];
+        if (!anim) return null;
+        const elapsed = performance.now() - anim.startTime;
+        const progress = Math.min(1, elapsed / anim.duration);
+        return { ...anim, progress, elapsed };
+      }
+
+      remove(key) {
+        delete this.anims[key];
+      }
+
+      isActive(key) {
+        const a = this.get(key);
+        return a !== null && a.progress < 1;
+      }
+    }
+
+    // ========================
+    // 游戏主类
+    // ========================
+    class Game {
+      constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        if (!this.ctx) {
+          alert('您的浏览器不支持 Canvas，无法运行游戏。');
+          return;
+        }
+        this.sound = new Sound();
+        this.state = 'start';
+        const generated = generateMap();
+        this.map = generated.map;
+        this.portals = generated.portals;
+        this.playerPos = { x: 1, y: 1 };
+        this.playerTeam = [];
+        this.balls = 8;
+        this.potions = 5;
+        this.gold = 0;
+        this.activeMonster = null;
+        this.wildMonster = null;
+        this.canInput = true;
+        this.messages = [];
+        this.camera = { x: 0, y: 0 };
+        this.animator = new Animator();
+        this.particles = [];
+        this.floatingTexts = [];
+        this.bossDefeated = false;
+        this.isBossBattle = false;
+        this.lastSaveTime = 0;
+        this.setupInput();
+        this.setupDpad();
+        this.loop();
+      }
+
+      setupInput() {
+        window.addEventListener('keydown', (e) => {
+          if (this.state !== 'world' || !this.canInput) return;
+          let dx = 0, dy = 0;
+          if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') dy = -1;
+          if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') dy = 1;
+          if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dx = -1;
+          if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dx = 1;
+          if (dx !== 0 || dy !== 0) {
+            e.preventDefault();
+            this.movePlayer(dx, dy);
+          }
+        });
+      }
+
+      setupDpad() {
+        const dpad = document.getElementById('dpad');
+        dpad.querySelectorAll('button[data-dir]').forEach(btn => {
+          const dir = btn.dataset.dir;
+          const move = () => {
+            if (this.state !== 'world' || !this.canInput) return;
+            const map = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+            const [dx, dy] = map[dir];
+            this.movePlayer(dx, dy);
+          };
+          btn.addEventListener('touchstart', (e) => { e.preventDefault(); move(); }, { passive: false });
+          btn.addEventListener('mousedown', (e) => { e.preventDefault(); move(); });
+        });
+      }
+
+      loop() {
+        this.render();
+        this.updateParticles();
+        this.updateFloatingTexts();
+        requestAnimationFrame(() => this.loop());
+      }
+
+      log(text, type = 'normal') {
+        this.messages.push(text);
+        if (this.messages.length > 50) this.messages.shift();
+        const logEl = document.getElementById('messageLog');
+        const p = document.createElement('p');
+        p.textContent = text;
+        if (type === 'good') p.style.color = 'var(--success)';
+        if (type === 'bad') p.style.color = 'var(--danger)';
+        if (type === 'info') p.style.color = 'var(--info)';
+        logEl.appendChild(p);
+        while (logEl.children.length > 50) {
+          logEl.removeChild(logEl.firstChild);
+        }
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      // ========================
+      // 存档系统
+      // ========================
+      saveGame(saveMap = false) {
+        const now = performance.now();
+        if (saveMap && now - this.lastSaveTime < 200) return;
+        this.lastSaveTime = now;
+
+        const data = {
+          version: 1,
+          playerPos: this.playerPos,
+          playerTeam: this.playerTeam,
+          activeMonsterIndex: this.playerTeam.indexOf(this.activeMonster),
+          balls: this.balls,
+          potions: this.potions,
+          gold: this.gold,
+          bossDefeated: this.bossDefeated
+        };
+        if (saveMap) {
+          data.map = this.map;
+          data.portals = this.portals;
+        }
+        try {
+          localStorage.setItem('monsterTrainerSave', JSON.stringify(data));
+        } catch (e) {
+          this.log('存档失败：浏览器可能禁用了本地存储。', 'bad');
+        }
+      }
+
+      hasSave() {
+        return !!localStorage.getItem('monsterTrainerSave');
+      }
+
+      loadGame() {
+        const raw = localStorage.getItem('monsterTrainerSave');
+        if (!raw) return false;
+        try {
+          const data = JSON.parse(raw);
+          if (data.version !== 1) return false;
+          this.playerPos = data.playerPos || { x: 1, y: 1 };
+          this.playerTeam = data.playerTeam || [];
+          this.activeMonster = this.playerTeam[data.activeMonsterIndex] || this.playerTeam[0] || null;
+          this.balls = data.balls ?? 8;
+          this.potions = data.potions ?? 5;
+          this.gold = data.gold ?? 0;
+          this.bossDefeated = data.bossDefeated ?? false;
+          if (data.map) {
+            this.map = data.map;
+            this.portals = data.portals || [];
+          } else {
+            const generated = generateMap();
+            this.map = generated.map;
+            this.portals = generated.portals;
+          }
+          this.state = 'world';
+          this.updateCamera();
+          this.updateUI();
+          this.log('已加载存档，继续冒险吧！', 'good');
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      deleteSave() {
+        localStorage.removeItem('monsterTrainerSave');
+      }
+
+      // ========================
+      // 流程控制
+      // ========================
+      chooseStarter(key) {
+        this.playerTeam = [];
+        this.balls = 8;
+        this.potions = 5;
+        this.gold = 0;
+        this.bossDefeated = false;
+        this.playerPos = { x: 1, y: 1 };
+        const generated = generateMap();
+        this.map = generated.map;
+        this.portals = generated.portals;
+        this.activeMonster = null;
+        this.wildMonster = null;
+        this.state = 'world';
+        this.discoveredPortals = [];
+
+        const base = JSON.parse(JSON.stringify(MONSTERS[key]));
+        this.playerTeam.push(base);
+        this.activeMonster = base;
+        this.sound.playWin();
+        this.log(`你选择了 ${base.emoji} ${base.name}！去草地上探险吧。`, 'good');
+        this.log('📜 剧情：保险公司的核保总琼斯顾把所有人都卡在了流程里，前往东南角（28,28）击败他！', 'info');
+        this.log(`当前位置: (${this.playerPos.x}, ${this.playerPos.y})，在道路上行进。`, 'info');
+        this.saveGame(true);
+        this.updateUI();
+      }
+
+      movePlayer(dx, dy) {
+        const newX = this.playerPos.x + dx;
+        const newY = this.playerPos.y + dy;
+        if (newX < 0 || newX >= MAP_SIZE || newY < 0 || newY >= MAP_SIZE) return;
+        const tile = this.map[newY][newX];
+        const tileInfo = MAP_TILES[tile];
+        if (!tileInfo || tileInfo.blocked) {
+          this.log(`不能进入 ${tileInfo?.emoji || '这里'}！`);
+          return;
+        }
+        this.playerPos.x = newX;
+        this.playerPos.y = newY;
+        this.updateCamera();
+        this.sound.playStep();
+
+        const tileName = { tallGrass: '草丛', road: '道路', grass: '草地', tree: '树林', water: '水域', rock: '岩石', town: '城镇', portal: '传送阵', rare: '稀有怪刷新点', mystery: '神秘事件格', boss: '琼斯顾的办公室', chest: '宝箱', heal: '恢复之泉', elite: '精英怪区域' }[tile] || '未知';
+        this.log(`移动到 (${newX}, ${newY}) - ${tileInfo.emoji || ''}${tileName}`, 'info');
+
+        if (tileInfo.town) {
+          this.enterShop();
+          return;
+        }
+
+        if (tileInfo.portal) {
+          this.handlePortal(newX, newY);
+          return;
+        }
+
+        if (tileInfo.rare) {
+          this.handleRare();
+          return;
+        }
+
+        if (tileInfo.mystery) {
+          this.handleMystery(newX, newY);
+          return;
+        }
+
+        if (tileInfo.event) {
+          this.handleEvent(tile, newX, newY);
+          return;
+        }
+
+        if (tileInfo.boss) {
+          if (this.bossDefeated) {
+            this.log('琼斯顾已经被你击败了！');
+          } else {
+            this.startBossBattle();
+          }
+          return;
+        }
+
+        if (tileInfo.encounter && Math.random() < (tileInfo.elite ? 1.0 : 0.25)) {
+          this.startEncounter(tileInfo.elite);
+        }
+
+        this.saveGame();
+      }
+
+      handleEvent(tile, x, y) {
+        if (tile === 'chest') {
+          this.map[y][x] = 'road';
+          const reward = Math.random() < 0.6 ? 'balls' : 'potions';
+          const amount = 2 + Math.floor(Math.random() * 3);
+          if (reward === 'balls') this.balls += amount;
+          else this.potions += amount;
+          this.sound.playOpen();
+          this.log(`🎁 打开宝箱！获得 ${amount} 个${reward === 'balls' ? '怪兽球' : '药水'}。`, 'good');
+          this.saveGame(true);
+        } else if (tile === 'heal') {
+          this.map[y][x] = 'road';
+          this.playerTeam.forEach(m => { m.hp = m.maxHp; });
+          this.sound.playHeal();
+          this.log('💗 恢复之泉涌出！全队 HP 回满。', 'good');
+          this.saveGame(true);
+        } else if (tile === 'elite') {
+          this.startEncounter(true);
+          return;
+        }
+        this.updateUI();
+      }
+
+      updateCamera() {
+        const viewW = this.canvas.width / TILE_SIZE;
+        const viewH = this.canvas.height / TILE_SIZE;
+        this.camera.x = Math.max(0, Math.min(MAP_SIZE - viewW, this.playerPos.x - viewW / 2));
+        this.camera.y = Math.max(0, Math.min(MAP_SIZE - viewH, this.playerPos.y - viewH / 2));
+      }
+
+      startEncounter(elite = false, rare = false) {
+        if (!this.activeMonster || this.activeMonster.hp <= 0) {
+          const aliveIndex = this.playerTeam.findIndex(m => m.hp > 0);
+          if (aliveIndex >= 0) {
+            this.activeMonster = this.playerTeam[aliveIndex];
+            this.log(`${this.activeMonster.name} 自动上场！`, 'info');
+          } else {
+            this.log('你的怪兽都倒下了，无法战斗！先治疗吧。', 'bad');
+            return;
+          }
+        }
+        let wild;
+        if (rare) {
+          const rareMonsters = ['charflame', 'bubblet', 'leafpup', 'sparkrat'];
+          const key = rareMonsters[Math.floor(Math.random() * rareMonsters.length)];
+          wild = JSON.parse(JSON.stringify(MONSTERS[key]));
+          wild.name = '闪光' + wild.name;
+          wild.emoji = '✨' + wild.emoji;
+          wild.level = 7 + Math.floor(Math.random() * 4);
+          wild.maxHp = Math.floor(wild.hp * 1.8);
+          wild.hp = wild.maxHp;
+          wild.atk = Math.floor(wild.atk * 1.5);
+          wild.exp = 0;
+        } else {
+          const poolEntry = WILD_POOL[Math.floor(Math.random() * WILD_POOL.length)];
+          const base = MONSTERS[poolEntry.key] || WILD_ONLY[poolEntry.key];
+          const level = Math.floor(Math.random() * (poolEntry.levelRange[1] - poolEntry.levelRange[0] + 1)) + poolEntry.levelRange[0] + (elite ? 2 : 0);
+          wild = JSON.parse(JSON.stringify(base));
+          wild.level = level;
+          const levelFactor = 1 + (level - 5) * 0.1;
+          wild.maxHp = Math.floor(wild.hp * levelFactor * (elite ? 1.3 : 1));
+          wild.hp = wild.maxHp;
+          wild.atk = Math.floor(wild.atk * levelFactor * (elite ? 1.2 : 1));
+        }
+        wild.buffs = [];
+        wild.exp = 0;
+        wild.elite = elite;
+        wild.rare = rare;
+        this.wildMonster = wild;
+        this.state = 'battle';
+        this.isBossBattle = false;
+        this.animator.set('enemyEntry', { type: 'entry', duration: 500 });
+        this.sound.playEncounter();
+        if (rare) {
+          this.log(`✨ 稀有的 ${wild.emoji} ${wild.name} Lv.${wild.level} 出现了！`, 'good');
+        } else {
+          this.log(`${elite ? '💀 精英' : '野生的'} ${wild.emoji} ${wild.name} Lv.${wild.level} 出现了！`, 'info');
+        }
+        this.updateUI();
+      }
+
+      startBossBattle() {
+        if (!this.activeMonster || this.activeMonster.hp <= 0) {
+          const aliveIndex = this.playerTeam.findIndex(m => m.hp > 0);
+          if (aliveIndex >= 0) {
+            this.activeMonster = this.playerTeam[aliveIndex];
+            this.log(`${this.activeMonster.name} 自动上场！`, 'info');
+          } else {
+            this.log('你的怪兽都倒下了，无法挑战琼斯顾！', 'bad');
+            return;
+          }
+        }
+        const boss = JSON.parse(JSON.stringify(BOSS));
+        boss.buffs = [];
+        this.wildMonster = boss;
+        this.state = 'battle';
+        this.isBossBattle = true;
+        this.animator.set('enemyEntry', { type: 'entry', duration: 800 });
+        this.sound.playBoss();
+        this.log('⚠️ 你闯进了琼斯顾的办公室！核保总本人就坐在办公桌后！', 'bad');
+        this.updateUI();
+      }
+
+      handlePortal(x, y) {
+        if (this.portals.length !== 2) return;
+        const target = this.portals[0].x === x && this.portals[0].y === y ? this.portals[1] : this.portals[0];
+        this.playerPos.x = target.x;
+        this.playerPos.y = target.y;
+        this.updateCamera();
+        this.sound.playOpen();
+        this.log(`🕳️ 穿过虫洞，传送到了 (${target.x}, ${target.y})！`, 'good');
+        this.saveGame();
+        this.updateUI();
+      }
+
+      handleRare() {
+        if (Math.random() < 0.7) {
+          this.log('✨ 这里散发着稀有的气息……', 'info');
+          this.startEncounter(false, true);
+        } else {
+          this.log('✨ 稀有怪似乎不在……', 'info');
+          this.saveGame();
+        }
+      }
+
+      handleMystery(x, y) {
+        this.map[y][x] = 'road';
+        const roll = Math.random();
+        if (roll < 0.25) {
+          const gold = 20 + Math.floor(Math.random() * 30);
+          this.gold += gold;
+          this.sound.playOpen();
+          this.log(`❓ 神秘事件：你捡到了 ${gold} 金币！`, 'good');
+        } else if (roll < 0.45) {
+          this.balls += 2;
+          this.sound.playOpen();
+          this.log('❓ 神秘事件：发现了 2 个怪兽球！', 'good');
+        } else if (roll < 0.60) {
+          this.potions += 2;
+          this.sound.playOpen();
+          this.log('❓ 神秘事件：发现了 2 瓶药水！', 'good');
+        } else if (roll < 0.75) {
+          this.playerTeam.forEach(m => { m.hp = Math.max(1, m.hp - 10); });
+          this.sound.playHit();
+          this.log('❓ 神秘事件：陷阱！全队受到 10 点伤害。', 'bad');
+        } else {
+          this.log('❓ 神秘事件：引来了野生怪兽！', 'bad');
+          this.saveGame(true);
+          this.startEncounter(false);
+          return;
+        }
+        this.saveGame(true);
+        this.updateUI();
+      }
+
+      enterShop() {
+        this.state = 'shop';
+        this.log('🏘️ 欢迎来到城镇商店！', 'info');
+        this.sound.playOpen();
+        this.saveGame();
+        this.updateUI();
+      }
+
+      buyItem(item) {
+        const prices = { ball: 80, potion: 50 };
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+        if (item === 'ball') {
+          if (this.gold >= prices.ball) {
+            this.gold -= prices.ball;
+            this.balls++;
+            this.sound.playBuy();
+            this.spawnFloatingText(w * 0.25, h * 0.35, '+1 怪兽球', '#ff9f43');
+            this.spawnShopParticles(w * 0.25, h * 0.45, '#ffd700');
+            this.log(`购买了 1 个怪兽球，剩余金币 ${this.gold}。`, 'good');
+          } else {
+            this.log(`金币不足！怪兽球需要 ${prices.ball} 金币。`, 'bad');
+            this.sound.playError();
+            this.spawnFloatingText(w * 0.25, h * 0.35, '金币不足！', '#ee5253');
+          }
+        } else if (item === 'potion') {
+          if (this.gold >= prices.potion) {
+            this.gold -= prices.potion;
+            this.potions++;
+            this.sound.playBuy();
+            this.spawnFloatingText(w * 0.75, h * 0.35, '+1 药水', '#10ac84');
+            this.spawnShopParticles(w * 0.75, h * 0.45, '#10ac84');
+            this.log(`购买了 1 瓶药水，剩余金币 ${this.gold}。`, 'good');
+          } else {
+            this.log(`金币不足！药水需要 ${prices.potion} 金币。`, 'bad');
+            this.sound.playError();
+            this.spawnFloatingText(w * 0.75, h * 0.35, '金币不足！', '#ee5253');
+          }
+        }
+        this.saveGame();
+        this.updateUI();
+      }
+
+      leaveShop() {
+        this.state = 'world';
+        this.log('离开了商店。', 'info');
+        this.updateUI();
+      }
+
+      openSwitchMenu(fromBattle = false) {
+        this.switchFromBattle = fromBattle;
+        this.state = 'switch';
+        this.updateUI();
+      }
+
+      switchToMonster(index) {
+        const target = this.playerTeam[index];
+        if (!target) return;
+        if (target.hp <= 0) {
+          this.log(`${target.name} 已经失去战斗能力，无法上场。`, 'bad');
+          return;
+        }
+        if (target === this.activeMonster) {
+          this.log(`${target.name} 已经在场上了。`, 'info');
+          return;
+        }
+        this.activeMonster = target;
+        this.log(`派出了 ${target.emoji} ${target.name}！`, 'info');
+        this.sound.playOpen();
+
+        if (this.switchFromBattle) {
+          this.state = 'battle';
+          this.canInput = false;
+          this.switchFromBattle = false;
+          setTimeout(() => this.wildTurn(), 600);
+        } else {
+          this.state = 'world';
+          this.switchFromBattle = false;
+        }
+        this.saveGame();
+        this.updateUI();
+      }
+
+      cancelSwitch() {
+        this.state = this.switchFromBattle ? 'battle' : 'world';
+        this.updateUI();
+      }
+
+      // ========================
+      // 战斗计算
+      // ========================
+      getEffectiveAtk(monster) {
+        let atk = monster.atk;
+        if (monster.buffs) {
+          monster.buffs.forEach(b => {
+            if (b.atk) atk += b.atk;
+            if (b.atkPercent) atk = Math.floor(atk * (1 + b.atkPercent));
+          });
+        }
+        return atk;
+      }
+
+      applyBuff(monster, move) {
+        if (!monster.buffs) monster.buffs = [];
+        const sameBuffCount = monster.buffs.filter(b => b.name === move.buff.name).length;
+        const maxStacks = move.buff.hpPercent || move.buff.atkPercent ? Infinity : 99;
+        if (sameBuffCount >= maxStacks) {
+          this.log(`${monster.name} 的 ${move.buff.name} 已经叠到最高层数！`, 'info');
+          return;
+        }
+        const buff = { ...move.buff };
+        monster.buffs.push(buff);
+        if (buff.hpPercent) {
+          const oldMax = monster.maxHp;
+          monster.maxHp = Math.floor(monster.maxHp * (1 + buff.hpPercent));
+          monster.hp += monster.maxHp - oldMax;
+          this.log(`${monster.emoji} ${monster.name} 使用了 ${move.name}！HP 上限提升到 ${monster.maxHp}！`, 'good');
+        } else if (buff.atkPercent) {
+          this.log(`${monster.emoji} ${monster.name} 使用了 ${move.name}！攻击力暴涨！`, 'good');
+        } else {
+          this.log(`${monster.emoji} ${monster.name} 使用了 ${move.name}！攻击力提升了！`, 'good');
+        }
+      }
+
+      tickBuffs(monster) {
+        if (!monster.buffs) return;
+        for (let i = monster.buffs.length - 1; i >= 0; i--) {
+          monster.buffs[i].duration--;
+          if (monster.buffs[i].duration <= 0) {
+            this.log(`${monster.name} 的 ${monster.buffs[i].name} 效果消失了。`, 'info');
+            monster.buffs.splice(i, 1);
+          }
+        }
+      }
+
+      calculateDamage(attacker, defender, move) {
+        if (move.type === 'buff') return { damage: 0, multiplier: 1 };
+        let multiplier = 1.0;
+        const attackerType = TYPE_CHART[move.type] || {};
+        if (attackerType[defender.type]) multiplier = attackerType[defender.type];
+        if (move.type === attacker.type) multiplier *= 1.2;
+        const variance = 0.85 + Math.random() * 0.3;
+        const atk = this.getEffectiveAtk(attacker);
+        const damage = Math.max(1, Math.floor(atk * move.power * multiplier * variance));
+        return { damage, multiplier };
+      }
+
+      // ========================
+      // 战斗行动
+      // ========================
+      playerAttack(moveIndex) {
+        if (!this.canInput) return;
+        this.canInput = false;
+        const move = this.activeMonster.moves[moveIndex];
+
+        if (move.type === 'buff') {
+          this.animator.set('playerBuff', { type: 'buff', duration: 600, side: 'player' });
+          this.applyBuff(this.activeMonster, move);
+          this.spawnBuffParticles(this.canvas.width * 0.25, this.canvas.height * 0.60, '#feca57');
+          this.sound.playBuff();
+          this.spawnMoveName(this.canvas.width / 2, this.canvas.height * 0.45, move.name, '#feca57');
+          setTimeout(() => {
+            this.tickBuffs(this.activeMonster);
+            this.tickBuffs(this.wildMonster);
+            this.wildTurn();
+          }, 900);
+          return;
+        }
+
+        this.animator.set('playerAttack', { type: 'attack', duration: 350, side: 'player' });
+        this.spawnMoveName(this.canvas.width / 2, this.canvas.height * 0.45, move.name, '#fff');
+
+        setTimeout(() => {
+          this.sound.playAttack();
+          const { damage, multiplier } = this.calculateDamage(this.activeMonster, this.wildMonster, move);
+          this.wildMonster.hp = Math.max(0, this.wildMonster.hp - damage);
+          this.spawnHitParticles(this.canvas.width * 0.75, this.canvas.height * 0.30, this.wildMonster.type);
+          this.spawnFloatingText(this.canvas.width * 0.75, this.canvas.height * 0.22, `-${damage}`, multiplier > 1.3 ? '#ff9f43' : '#fff');
+          if (multiplier > 1.3) this.spawnFloatingText(this.canvas.width * 0.75, this.canvas.height * 0.15, '效果拔群！', '#ff9f43', 18);
+          this.animator.set('enemyHit', { type: 'hit', duration: 350 });
+
+          let msg = `${this.activeMonster.name} 使用了 ${move.name}！造成 ${damage} 点伤害。`;
+          if (multiplier > 1.3) msg += ' 效果拔群！';
+          if (multiplier < 0.9) msg += ' 效果不太好...';
+          this.log(msg);
+
+          this.tickBuffs(this.activeMonster);
+          this.tickBuffs(this.wildMonster);
+
+          if (this.wildMonster.hp <= 0) {
+            setTimeout(() => this.winBattle(), 900);
+          } else {
+            setTimeout(() => this.wildTurn(), 900);
+          }
+        }, 350);
+      }
+
+      chooseWildMove() {
+        const moves = this.wildMonster.moves || [];
+        const usable = moves.filter(m => {
+          if (m.type === 'clearBuff') {
+            if (this.wildMonster.usedExclusion) return false;
+            return this.activeMonster.buffs && this.activeMonster.buffs.length > 0;
+          }
+          if (m.type === 'forceSwitch') {
+            return this.playerTeam.some(m => m.hp > 0 && m !== this.activeMonster);
+          }
+          return true;
+        });
+        if (usable.length === 0) {
+          return moves.find(m => m.type === 'normal') || moves[0];
+        }
+        return usable[Math.floor(Math.random() * usable.length)];
+      }
+
+      wildTurn() {
+        const move = this.chooseWildMove();
+
+        if (move.type === 'buff') {
+          this.animator.set('enemyBuff', { type: 'buff', duration: 600, side: 'enemy' });
+          this.applyBuff(this.wildMonster, move);
+          this.spawnBuffParticles(this.canvas.width * 0.75, this.canvas.height * 0.30, '#7d3cff');
+          this.sound.playBuff();
+          setTimeout(() => {
+            this.tickBuffs(this.activeMonster);
+            this.tickBuffs(this.wildMonster);
+            this.canInput = true;
+            this.updateUI();
+            this.saveGame();
+          }, 900);
+          return;
+        }
+
+        if (move.type === 'clearBuff') {
+          this.wildMonster.usedExclusion = true;
+          this.animator.set('enemyBuff', { type: 'buff', duration: 700, side: 'enemy' });
+          this.spawnBuffParticles(this.canvas.width * 0.25, this.canvas.height * 0.60, '#ff6b6b');
+          this.sound.playDebuff();
+          this.activeMonster.buffs = [];
+          this.log(`⚖️ ${this.wildMonster.name} 使用了【既往症除外】！${this.activeMonster.name} 的 BUFF 被全部清除！`, 'bad');
+          this.spawnFloatingText(this.canvas.width * 0.25, this.canvas.height * 0.45, 'BUFF 清除', '#ff6b6b', 26);
+          setTimeout(() => {
+            this.tickBuffs(this.activeMonster);
+            this.tickBuffs(this.wildMonster);
+            this.canInput = true;
+            this.updateUI();
+            this.saveGame();
+          }, 900);
+          return;
+        }
+
+        if (move.type === 'forceSwitch') {
+          const candidates = this.playerTeam.filter(m => m.hp > 0 && m !== this.activeMonster);
+          if (candidates.length === 0) {
+            this.log(`🔄 ${this.wildMonster.name} 尝试使用【流程驳回】，但你已经没有可替换的怪兽！`, 'info');
+            this.tickBuffs(this.activeMonster);
+            this.tickBuffs(this.wildMonster);
+            this.canInput = true;
+            this.updateUI();
+            this.saveGame();
+            return;
+          }
+          const next = candidates[Math.floor(Math.random() * candidates.length)];
+          this.animator.set('enemyAttack', { type: 'attack', duration: 400, side: 'enemy' });
+          this.sound.playHit();
+          this.log(`🔄 ${this.wildMonster.name} 使用了【流程驳回】！${this.activeMonster.name} 被强制换下！`, 'bad');
+          setTimeout(() => {
+            this.activeMonster = next;
+            this.log(`🔄 ${this.activeMonster.name} 被强行派上场！`, 'info');
+            this.spawnFloatingText(this.canvas.width * 0.25, this.canvas.height * 0.45, '强制换人', '#feca57', 26);
+            this.tickBuffs(this.activeMonster);
+            this.tickBuffs(this.wildMonster);
+            this.canInput = true;
+            this.updateUI();
+            this.saveGame();
+          }, 600);
+          return;
+        }
+
+        this.animator.set('enemyAttack', { type: 'attack', duration: 350, side: 'enemy' });
+
+        setTimeout(() => {
+          this.sound.playHit();
+          const { damage } = this.calculateDamage(this.wildMonster, this.activeMonster, move);
+          this.activeMonster.hp = Math.max(0, this.activeMonster.hp - damage);
+          this.spawnHitParticles(this.canvas.width * 0.25, this.canvas.height * 0.60, this.activeMonster.type);
+          this.spawnFloatingText(this.canvas.width * 0.25, this.canvas.height * 0.52, `-${damage}`, '#ee5253');
+          this.animator.set('playerHit', { type: 'hit', duration: 350 });
+          this.log(`野生 ${this.wildMonster.name} 使用了 ${move.name}！造成 ${damage} 点伤害。`, 'bad');
+
+          this.tickBuffs(this.activeMonster);
+          this.tickBuffs(this.wildMonster);
+
+          if (this.activeMonster.hp <= 0) {
+            setTimeout(() => this.loseBattle(), 900);
+          } else {
+            setTimeout(() => {
+              this.canInput = true;
+              this.updateUI();
+              this.saveGame();
+            }, 600);
+          }
+        }, 350);
+      }
+
+      tryCatch() {
+        if (!this.canInput) return;
+        if (this.balls <= 0) {
+          this.log('没有怪兽球了！');
+          return;
+        }
+        if (this.isBossBattle) {
+          this.log('BOSS 无法用怪兽球捕捉！');
+          return;
+        }
+        this.canInput = false;
+        this.balls--;
+        this.log(`你抛出了怪兽球！`, 'info');
+        this.updateUI();
+        this.animator.set('catchBall', { type: 'catch', duration: 1800 });
+
+        setTimeout(() => {
+          const hpRatio = this.wildMonster.hp / this.wildMonster.maxHp;
+          const catchRate = 0.25 + (1 - hpRatio) * 0.55 + Math.random() * 0.15;
+
+          if (catchRate >= 0.65) {
+            this.sound.playCatch();
+            const caught = JSON.parse(JSON.stringify(this.wildMonster));
+            caught.exp = 0;
+            caught.buffs = [];
+            this.playerTeam.push(caught);
+            this.log(`成功收服 ${caught.emoji} ${caught.name}！`, 'good');
+            this.gainExp(8);
+            setTimeout(() => this.endBattle(), 1200);
+          } else {
+            this.sound.playCatchFail();
+            this.log(`挣脱了！球弹了回来。`, 'bad');
+            setTimeout(() => this.wildTurn(), 900);
+          }
+        }, 1700);
+      }
+
+      usePotion() {
+        if (!this.canInput) return;
+        if (this.potions <= 0) {
+          this.log('没有药水了！');
+          return;
+        }
+        if (this.activeMonster.hp >= this.activeMonster.maxHp) {
+          this.log(`${this.activeMonster.name} 的 HP 已满！`);
+          return;
+        }
+        this.canInput = false;
+        this.potions--;
+        const heal = 25;
+        const before = this.activeMonster.hp;
+        this.activeMonster.hp = Math.min(this.activeMonster.maxHp, this.activeMonster.hp + heal);
+        const actualHeal = this.activeMonster.hp - before;
+        this.log(`使用了药水，${this.activeMonster.name} 回复了 ${actualHeal} HP。`, 'good');
+        this.sound.playHeal();
+        this.spawnHealParticles(this.canvas.width * 0.25, this.canvas.height * 0.60);
+        this.spawnFloatingText(this.canvas.width * 0.25, this.canvas.height * 0.52, `+${actualHeal}`, '#10ac84');
+        setTimeout(() => this.wildTurn(), 900);
+      }
+
+      tryRun() {
+        if (!this.canInput) return;
+        this.canInput = false;
+        if (this.isBossBattle) {
+          this.log('无法从 BOSS 战中逃跑！', 'bad');
+          setTimeout(() => {
+            this.canInput = true;
+            this.updateUI();
+          }, 600);
+          return;
+        }
+        if (Math.random() < 0.6) {
+          this.log('成功逃跑了！', 'good');
+          setTimeout(() => this.endBattle(), 800);
+        } else {
+          this.log('逃跑失败！', 'bad');
+          setTimeout(() => this.wildTurn(), 800);
+        }
+      }
+
+      gainExp(amount) {
+        this.activeMonster.exp += amount;
+        const needed = this.activeMonster.level * 10;
+        if (this.activeMonster.exp >= needed) {
+          this.activeMonster.exp -= needed;
+          this.activeMonster.level++;
+          this.activeMonster.maxHp += 5;
+          this.activeMonster.hp = this.activeMonster.maxHp;
+          this.activeMonster.atk += 2;
+          this.sound.playLevelUp();
+          this.spawnFloatingText(this.canvas.width * 0.25, this.canvas.height * 0.45, 'LEVEL UP!', '#ff9f43', 28);
+          this.log(`${this.activeMonster.name} 升到了 Lv.${this.activeMonster.level}！HP 和攻击力提升了！`, 'good');
+        } else {
+          this.log(`${this.activeMonster.name} 获得了 ${amount} 点经验。`, 'info');
+        }
+      }
+
+      winBattle() {
+        if (this.isBossBattle) {
+          if (this.wildMonster.phase !== 'second') {
+            this.wildMonster.phase = 'transforming';
+            this.canInput = false;
+            this.log('💢 琼斯顾推了推眼镜，把桌上的核保单猛地一拍……', 'bad');
+            this.log('琼斯顾："年轻人，你以为面对的只是一个固执的老头？"', 'info');
+            this.log('琼斯顾："我代表的是核保与核赔的双重意志——两核！"', 'info');
+            this.sound.playTransform();
+            this.animator.set('bossTransform', { type: 'transform', duration: 2800 });
+            this.spawnTransformParticles(this.canvas.width * 0.75, this.canvas.height * 0.48);
+
+            setTimeout(() => {
+              this.wildMonster.phase = 'second';
+              this.wildMonster.maxHp *= 10;
+              this.wildMonster.hp = this.wildMonster.maxHp;
+              this.wildMonster.atk = Math.floor(this.wildMonster.atk * 3);
+              this.wildMonster.emoji = '⚖️';
+              this.wildMonster.name = '两核形态·琼斯顾';
+              this.wildMonster.usedExclusion = false;
+              this.wildMonster.moves = [
+                { name: '保守定价', power: 1.0, type: 'normal' },
+                { name: '算下EVA', power: 0, type: 'buff', buff: { atk: 4, duration: 4, name: '算下EVA' } },
+                { name: '既往症除外', power: 0, type: 'clearBuff' },
+                { name: '流程驳回', power: 0, type: 'forceSwitch' }
+              ];
+              this.log('🔥 琼斯顾化身「两核形态」！所有既往症与流程异议都将被排除！', 'bad');
+              this.log('⚖️ 新技能【既往症除外】：一次性清除玩家所有 BUFF', 'bad');
+              this.log('🔄 新技能【流程驳回】：强制玩家更换上场角色', 'bad');
+              this.sound.playBoss();
+              this.spawnFloatingText(this.canvas.width / 2, this.canvas.height * 0.35, '第二阶段：两核形态', '#ff0000', 32);
+              this.spawnFloatingText(this.canvas.width / 2, this.canvas.height * 0.42, '⚖️ 既往症除外 · 流程驳回', '#feca57', 22);
+              this.canInput = true;
+              this.updateUI();
+            }, 2200);
+            return;
+          }
+          this.bossDefeated = true;
+          this.map[BOSS_POS.y][BOSS_POS.x] = 'road';
+          this.saveGame(true);
+          this.sound.playWin();
+          this.log('🎉 你彻底击败了两核形态·琼斯顾，核保流程终于通过了！', 'good');
+          this.log('🏆 通关！你可以继续在世界中探索。', 'good');
+          this.animator.set('enemyFaint', { type: 'faint', duration: 1000 });
+          setTimeout(() => this.endBattle(), 1600);
+          return;
+        }
+        const exp = Math.floor(this.wildMonster.level * 1.5 * (this.wildMonster.rare ? 2 : 1));
+        const goldReward = 10 + this.wildMonster.level * 3 + (this.wildMonster.elite ? 30 : 0) + (this.wildMonster.rare ? 50 : 0);
+        this.gold += goldReward;
+        this.spawnFloatingText(this.canvas.width * 0.75, this.canvas.height * 0.15, `+${goldReward}💰`, '#ffd700');
+        this.log(`野生 ${this.wildMonster.name} 倒下了！获得 ${goldReward} 金币。`, 'good');
+        this.updateUI();
+        this.animator.set('enemyFaint', { type: 'faint', duration: 800 });
+        this.gainExp(exp);
+        setTimeout(() => this.endBattle(), 1400);
+      }
+
+      loseBattle() {
+        this.log(`${this.activeMonster.name} 失去了战斗能力...`, 'bad');
+        const aliveIndex = this.playerTeam.findIndex(m => m.hp > 0 && m !== this.activeMonster);
+        if (aliveIndex >= 0) {
+          this.activeMonster = this.playerTeam[aliveIndex];
+          this.log(`派出了 ${this.activeMonster.name} 继续战斗！`, 'info');
+          this.canInput = true;
+          this.updateUI();
+        } else {
+          this.log('你的怪兽都倒下了，被送回了起点。', 'bad');
+          setTimeout(() => {
+            this.wildMonster = null;
+            this.particles = [];
+            this.animator = new Animator();
+            this.playerPos = { x: 1, y: 1 };
+            this.playerTeam.forEach(m => { m.hp = m.maxHp; m.buffs = []; });
+            this.activeMonster = this.playerTeam[0];
+            this.state = 'world';
+            this.updateCamera();
+            this.updateUI();
+            this.canInput = true;
+            this.saveGame();
+          }, 1500);
+        }
+      }
+
+      endBattle() {
+        this.wildMonster = null;
+        this.state = 'world';
+        this.canInput = true;
+        this.isBossBattle = false;
+        this.animator = new Animator();
+        this.particles = [];
+        this.floatingTexts = [];
+        if (this.activeMonster) this.activeMonster.buffs = [];
+        this.updateUI();
+        this.saveGame();
+      }
+
+      // ========================
+      // 视觉特效
+      // ========================
+      spawnHitParticles(x, y, type) {
+        const colors = { fire: '#ff6b6b', water: '#48dbfb', grass: '#1dd1a1', electric: '#feca57', normal: '#c8d6e5', dragon: '#7d3cff' };
+        for (let i = 0; i < 8; i++) {
+          this.particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 6,
+            vy: (Math.random() - 0.5) * 6,
+            life: 1.0,
+            color: colors[type] || '#fff',
+            size: 4 + Math.random() * 4
+          });
+        }
+      }
+
+      spawnHealParticles(x, y) {
+        for (let i = 0; i < 10; i++) {
+          this.particles.push({
+            x, y: y + 30,
+            vx: (Math.random() - 0.5) * 2,
+            vy: -2 - Math.random() * 3,
+            life: 1.0,
+            color: '#10ac84',
+            size: 5 + Math.random() * 4,
+            heal: true
+          });
+        }
+      }
+
+      spawnBuffParticles(x, y, color) {
+        for (let i = 0; i < 12; i++) {
+          const angle = (Math.PI * 2 / 12) * i;
+          const speed = 2 + Math.random() * 3;
+          this.particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 1.0,
+            color,
+            size: 5 + Math.random() * 4
+          });
+        }
+      }
+
+      spawnShopParticles(x, y, color) {
+        for (let i = 0; i < 16; i++) {
+          this.particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 5,
+            vy: -Math.random() * 4 - 1,
+            life: 1.0,
+            color,
+            size: 4 + Math.random() * 5
+          });
+        }
+      }
+
+      spawnTransformParticles(x, y) {
+        for (let i = 0; i < 40; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 2 + Math.random() * 8;
+          this.particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 1.5,
+            color: Math.random() > 0.5 ? '#ff0000' : '#ff9f43',
+            size: 5 + Math.random() * 8
+          });
+        }
+      }
+
+      spawnFloatingText(x, y, text, color, size = 24) {
+        this.floatingTexts.push({ x, y, text, color, size, life: 1.0, vy: -1.5, maxY: y - 40 });
+      }
+
+      spawnMoveName(x, y, text, color) {
+        this.floatingTexts.push({ x, y, text, color, size: 22, life: 1.0, vy: -0.8, maxY: y - 25, bold: true });
+      }
+
+      updateParticles() {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life -= 0.03;
+          if (p.heal) p.vy *= 0.98;
+          if (p.life <= 0) this.particles.splice(i, 1);
+        }
+      }
+
+      updateFloatingTexts() {
+        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+          const t = this.floatingTexts[i];
+          t.y += t.vy;
+          t.life -= 0.02;
+          if (t.y < t.maxY) t.y = t.maxY;
+          if (t.life <= 0) this.floatingTexts.splice(i, 1);
+        }
+      }
+
+      drawParticles() {
+        const ctx = this.ctx;
+        this.particles.forEach(p => {
+          ctx.globalAlpha = p.life;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+      }
+
+      drawFloatingTexts() {
+        const ctx = this.ctx;
+        this.floatingTexts.forEach(t => {
+          ctx.globalAlpha = Math.max(0, t.life);
+          ctx.fillStyle = t.color;
+          ctx.font = `${t.bold ? 'bold ' : ''}${t.size}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.strokeStyle = '#000';
+          ctx.lineWidth = 3;
+          ctx.strokeText(t.text, t.x, t.y);
+          ctx.fillText(t.text, t.x, t.y);
+        });
+        ctx.globalAlpha = 1;
+      }
+
+      // ========================
+      // 渲染
+      // ========================
+      render() {
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+        if (this.state === 'start') {
+          this.renderStart();
+        } else if (this.state === 'world') {
+          this.renderWorld();
+        } else if (this.state === 'shop') {
+          this.renderShop();
+        } else if (this.state === 'switch') {
+          if (this.wildMonster) this.renderBattle();
+          else this.renderWorld();
+        } else if (this.state === 'battle') {
+          this.renderBattle();
+        }
+      }
+
+      renderStart() {
+        const ctx = this.ctx;
+        ctx.fillStyle = '#2d3047';
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ff9f43';
+        ctx.font = 'bold 40px sans-serif';
+        ctx.fillText('怪兽训练师', this.canvas.width / 2, 90);
+        ctx.fillStyle = '#f4f4f4';
+        ctx.font = '18px sans-serif';
+        ctx.fillText('选择你的第一只伙伴', this.canvas.width / 2, 140);
+        ctx.font = '14px sans-serif';
+        ctx.fillStyle = '#aaa';
+        ctx.fillText('目标是击败东南角办公室里的核保总琼斯顾 👴', this.canvas.width / 2, 170);
+      }
+
+      renderWorld() {
+        const ctx = this.ctx;
+        const startX = Math.floor(this.camera.x);
+        const startY = Math.floor(this.camera.y);
+        const endX = startX + Math.ceil(this.canvas.width / TILE_SIZE) + 1;
+        const endY = startY + Math.ceil(this.canvas.height / TILE_SIZE) + 1;
+
+        for (let y = startY; y < endY; y++) {
+          for (let x = startX; x < endX; x++) {
+            if (y < 0 || y >= MAP_SIZE || x < 0 || x >= MAP_SIZE) continue;
+            const tile = this.map[y][x];
+            const info = MAP_TILES[tile];
+            const px = Math.floor((x - this.camera.x) * TILE_SIZE);
+            const py = Math.floor((y - this.camera.y) * TILE_SIZE);
+            ctx.fillStyle = info.color;
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+            ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
+            if (info.emoji) {
+              ctx.font = `${TILE_SIZE * 0.65}px sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(info.emoji, px + TILE_SIZE / 2, py + TILE_SIZE / 2 + 2);
+            }
+          }
+        }
+
+        // 玩家高亮
+        const pPx = Math.floor((this.playerPos.x - this.camera.x) * TILE_SIZE);
+        const pPy = Math.floor((this.playerPos.y - this.camera.y) * TILE_SIZE);
+
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath();
+        ctx.ellipse(pPx + TILE_SIZE / 2, pPy + TILE_SIZE * 0.82, TILE_SIZE * 0.4, TILE_SIZE * 0.12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = `${TILE_SIZE * 0.8}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🧑', pPx + TILE_SIZE / 2, pPy + TILE_SIZE / 2);
+
+        // BOSS 方向指示器
+        if (!this.bossDefeated) {
+          this.renderBossArrow(pPx + TILE_SIZE / 2, pPy + TILE_SIZE / 2);
+        }
+
+        // 小地图
+        this.renderMinimap();
+      }
+
+      renderBossArrow(px, py) {
+        const ctx = this.ctx;
+        const dx = BOSS_POS.x - this.playerPos.x;
+        const dy = BOSS_POS.y - this.playerPos.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < 4) return;
+        const angle = Math.atan2(dy, dx);
+        const arrowLen = 36;
+        const ax = px + Math.cos(angle) * arrowLen;
+        const ay = py + Math.sin(angle) * arrowLen;
+
+        ctx.strokeStyle = '#ff9f43';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(ax, ay);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ff9f43';
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(ax - 8 * Math.cos(angle - 0.5), ay - 8 * Math.sin(angle - 0.5));
+        ctx.lineTo(ax - 8 * Math.cos(angle + 0.5), ay - 8 * Math.sin(angle + 0.5));
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      renderMinimap() {
+        const ctx = this.ctx;
+        const size = 110;
+        const cell = size / MAP_SIZE;
+        const mx = this.canvas.width - size - 12;
+        const my = 12;
+
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(mx - 4, my - 4, size + 8, size + 8);
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillRect(mx, my, size, size);
+
+        for (let y = 0; y < MAP_SIZE; y++) {
+          for (let x = 0; x < MAP_SIZE; x++) {
+            const tile = this.map[y][x];
+            const info = MAP_TILES[tile];
+            ctx.fillStyle = info.color;
+            ctx.fillRect(mx + x * cell, my + y * cell, cell, cell);
+          }
+        }
+
+        // BOSS 点
+        if (!this.bossDefeated) {
+          ctx.fillStyle = '#ff9f43';
+          ctx.beginPath();
+          ctx.arc(mx + BOSS_POS.x * cell + cell / 2, my + BOSS_POS.y * cell + cell / 2, Math.max(2, cell), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 玩家点
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(mx + this.playerPos.x * cell + cell / 2, my + this.playerPos.y * cell + cell / 2, Math.max(2, cell * 0.7), 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(mx, my, size, size);
+
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('小地图', mx + 4, my - 7);
+      }
+
+      renderShop() {
+        const ctx = this.ctx;
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+
+        // 背景
+        ctx.fillStyle = '#8b5a2b';
+        ctx.fillRect(0, 0, w, h);
+
+        // 木纹线条
+        ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < h; i += 24) {
+          ctx.beginPath();
+          ctx.moveTo(0, i);
+          ctx.lineTo(w, i);
+          ctx.stroke();
+        }
+
+        // 柜台
+        ctx.fillStyle = '#5c3a1e';
+        ctx.fillRect(0, h * 0.55, w, h * 0.45);
+        ctx.strokeStyle = '#3e2711';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(0, h * 0.55, w, h * 0.45);
+
+        // 店员
+        ctx.font = '80px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🧑‍💼', w * 0.5, h * 0.38);
+
+        // 商品展示
+        ctx.font = '50px sans-serif';
+        ctx.fillText('⚪', w * 0.25, h * 0.45);
+        ctx.fillText('🧪', w * 0.75, h * 0.45);
+
+        // 标题
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 28px sans-serif';
+        ctx.fillText('🏘️ 城镇商店', w / 2, 60);
+
+        // 价格牌
+        ctx.font = 'bold 18px sans-serif';
+        ctx.fillText('怪兽球 80💰', w * 0.25, h * 0.52);
+        ctx.fillText('药水 50💰', w * 0.75, h * 0.52);
+
+        // 金币
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText(`你的金币: ${this.gold}💰`, w / 2, 100);
+
+        this.drawParticles();
+        this.drawFloatingTexts();
+        ctx.globalAlpha = 1;
+      }
+
+      renderBattle() {
+        const ctx = this.ctx;
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+
+        if (!this.activeMonster) {
+          ctx.fillStyle = '#2d3047';
+          ctx.fillRect(0, 0, w, h);
+          return;
+        }
+
+        // 背景
+        if (this.isBossBattle) {
+          const grad = ctx.createLinearGradient(0, 0, w, h);
+          grad.addColorStop(0, '#2d132c');
+          grad.addColorStop(1, '#801336');
+          ctx.fillStyle = grad;
+        } else {
+          const grad = ctx.createLinearGradient(0, 0, 0, h);
+          grad.addColorStop(0, '#4facfe');
+          grad.addColorStop(1, '#00f2fe');
+          ctx.fillStyle = grad;
+        }
+        ctx.fillRect(0, 0, w, h);
+
+        // BOSS 标题
+        if (this.isBossBattle) {
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ff9f43';
+          ctx.font = 'bold 24px sans-serif';
+          ctx.fillText('⚠️ BOSS 战', w / 2, 40);
+        }
+
+        // 获取动画状态
+        const playerHit = this.animator.get('playerHit');
+        const enemyHit = this.animator.get('enemyHit');
+        const playerAttack = this.animator.get('playerAttack');
+        const enemyAttack = this.animator.get('enemyAttack');
+        const catchAnim = this.animator.get('catchBall');
+        const enemyFaint = this.animator.get('enemyFaint');
+        const enemyEntry = this.animator.get('enemyEntry');
+        const playerBuff = this.animator.get('playerBuff');
+        const enemyBuff = this.animator.get('enemyBuff');
+        const bossTransform = this.animator.get('bossTransform');
+
+        // BOSS 变身背景闪烁 + 屏幕震动
+        let transformShakeSaved = false;
+        if (bossTransform) {
+          const flash = Math.sin(bossTransform.progress * Math.PI * 10) > 0;
+          ctx.fillStyle = flash ? 'rgba(255,0,0,0.3)' : 'rgba(0,0,0,0.3)';
+          ctx.fillRect(0, 0, w, h);
+          const shake = Math.sin(bossTransform.progress * Math.PI * 16) * 6 * (1 - bossTransform.progress);
+          ctx.save();
+          ctx.translate(shake, 0);
+          transformShakeSaved = true;
+        }
+        this.drawPlatform(w * 0.75, h * 0.58, 100);
+        this.drawPlatform(w * 0.25, h * 0.78, 110);
+
+        // 敌方怪兽位置
+        let enemyX = w * 0.75;
+        let enemyY = h * 0.48;
+        if (enemyEntry) {
+          const t = 1 - enemyEntry.progress;
+          enemyX += t * t * 200;
+        }
+        if (enemyHit) {
+          const shake = Math.sin(enemyHit.progress * Math.PI * 8) * 8 * (1 - enemyHit.progress);
+          enemyX += shake;
+        }
+        if (enemyFaint) {
+          enemyY += enemyFaint.progress * 80;
+          ctx.globalAlpha = 1 - enemyFaint.progress;
+        }
+        if (enemyAttack) {
+          const t = Math.sin(enemyAttack.progress * Math.PI);
+          enemyX -= t * 70;
+          enemyY += t * 10;
+        }
+        if (enemyBuff) {
+          const t = Math.sin(enemyBuff.progress * Math.PI * 4);
+          enemyY += t * 5;
+        }
+
+        // 我方怪兽位置
+        let playerX = w * 0.25;
+        let playerY = h * 0.68;
+        if (playerHit) {
+          const shake = Math.sin(playerHit.progress * Math.PI * 8) * 8 * (1 - playerHit.progress);
+          playerX += shake;
+        }
+        if (playerAttack) {
+          const t = Math.sin(playerAttack.progress * Math.PI);
+          playerX += t * 70;
+          playerY -= t * 10;
+        }
+        if (playerBuff) {
+          const t = Math.sin(playerBuff.progress * Math.PI * 4);
+          playerY += t * 5;
+        }
+
+        // 画怪兽
+        let enemySize = this.isBossBattle ? 110 : 90;
+        if (bossTransform) {
+          enemySize = 90 + bossTransform.progress * 60;
+        }
+        ctx.font = `${enemySize}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (this.wildMonster) {
+          if (bossTransform) {
+            ctx.save();
+            ctx.translate(enemyX, enemyY);
+            const scale = 1 + bossTransform.progress * 0.3;
+            ctx.scale(scale, scale);
+            ctx.shadowColor = '#ff0000';
+            ctx.shadowBlur = 20 + bossTransform.progress * 40;
+            const transformEmoji = bossTransform.progress > 0.5 ? '⚖️' : '👴';
+            ctx.fillText(transformEmoji, 0, 0);
+            ctx.restore();
+          } else {
+            ctx.fillText(this.wildMonster.emoji, enemyX, enemyY);
+          }
+        }
+        ctx.globalAlpha = 1;
+        ctx.font = '90px sans-serif';
+        ctx.fillText(this.activeMonster.emoji, playerX, playerY);
+
+        // 画怪兽卡片
+        if (this.wildMonster) {
+          this.drawMonsterCard(w - 230, 16, this.wildMonster, 'enemy');
+        }
+        this.drawMonsterCard(20, h - 110, this.activeMonster, 'player');
+
+        // 捕捉球动画
+        if (catchAnim) {
+          this.renderCatchBall(w, h, catchAnim);
+        }
+
+        // 粒子和飘字
+        this.drawParticles();
+        this.drawFloatingTexts();
+        ctx.globalAlpha = 1;
+        if (transformShakeSaved) ctx.restore();
+      }
+
+      drawPlatform(x, y, width) {
+        const ctx = this.ctx;
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.beginPath();
+        ctx.ellipse(x, y, width / 2, width / 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      drawMonsterCard(x, y, monster, side) {
+        const ctx = this.ctx;
+        const width = 210;
+        const height = 92;
+
+        // 卡片背景
+        ctx.fillStyle = 'rgba(26,28,44,0.9)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+        ctx.lineWidth = 2;
+        this.roundRect(x, y, width, height, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        // 名称和等级
+        ctx.textAlign = side === 'enemy' ? 'right' : 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#f4f4f4';
+        ctx.font = 'bold 17px sans-serif';
+        ctx.fillText(`${monster.emoji} ${monster.name}`, side === 'enemy' ? x + width - 10 : x + 10, y + 24);
+
+        ctx.fillStyle = '#aaa';
+        ctx.font = '13px sans-serif';
+        ctx.fillText(`Lv.${monster.level}`, side === 'enemy' ? x + width - 10 : x + 10, y + 44);
+
+        // 属性标签
+        const tagW = 34;
+        const tagX = side === 'enemy' ? x + 10 : x + width - tagW - 10;
+        ctx.fillStyle = TYPE_COLORS[monster.type] || '#999';
+        this.roundRect(tagX, y + 30, tagW, 18, 9);
+        ctx.fill();
+        ctx.fillStyle = '#1a1c2c';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.typeName(monster.type), tagX + tagW / 2, y + 39);
+
+        // Buff 图标
+        if (monster.buffs && monster.buffs.length > 0) {
+          ctx.font = '14px sans-serif';
+          ctx.textAlign = side === 'enemy' ? 'left' : 'right';
+          ctx.fillText('⬆️', side === 'enemy' ? x + 50 : x + width - 50, y + 42);
+        }
+
+        // 血条背景
+        const barX = x + 10;
+        const barY = y + 58;
+        const barW = width - 20;
+        const barH = 18;
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        this.roundRect(barX, barY, barW, barH, 9);
+        ctx.fill();
+
+        // 血条
+        const ratio = monster.hp / monster.maxHp;
+        let color = '#10ac84';
+        if (ratio < 0.5) color = '#ff9f43';
+        if (ratio < 0.2) color = '#ee5253';
+        ctx.fillStyle = color;
+        this.roundRect(barX + 2, barY + 2, Math.max(0, (barW - 4) * ratio), barH - 4, 7);
+        ctx.fill();
+
+        // HP 文字
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${monster.hp}/${monster.maxHp}`, barX + barW / 2, barY + barH / 2 + 1);
+      }
+
+      roundRect(x, y, w, h, r) {
+        const ctx = this.ctx;
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+      }
+
+      renderCatchBall(w, h, anim) {
+        const ctx = this.ctx;
+        const p = anim.progress;
+        const startX = w * 0.25;
+        const startY = h * 0.75;
+        const targetX = w * 0.75;
+        const targetY = h * 0.48;
+
+        // 抛物线球飞行阶段
+        if (p <= 0.65) {
+          const flyAlpha = p > 0.5 ? 1 - (p - 0.5) / 0.15 : 1;
+          ctx.globalAlpha = flyAlpha;
+
+          const x = startX + (targetX - startX) * p;
+          const arcH = 160 * Math.sin(p * Math.PI);
+          const y = startY + (targetY - startY) * p - arcH;
+          const size = 22;
+
+          this.drawPokeball(ctx, x, y, size);
+          ctx.globalAlpha = 1;
+        }
+
+        // 命中后摇晃
+        if (p > 0.55) {
+          const shake = Math.sin((p - 0.55) * Math.PI * 14) * 8;
+          this.drawPokeball(ctx, targetX + shake, targetY + 35, 22);
+        }
+
+        ctx.globalAlpha = 1;
+      }
+
+      drawPokeball(ctx, x, y, size) {
+        ctx.fillStyle = 'rgba(0,0,0,0.2)';
+        ctx.beginPath();
+        ctx.ellipse(x, y + size + 4, size * 0.7, size * 0.25, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ee5253';
+        ctx.beginPath();
+        ctx.arc(x, y, size, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#f4f4f4';
+        ctx.beginPath();
+        ctx.arc(x, y, size, 0, Math.PI);
+        ctx.fill();
+        ctx.strokeStyle = '#1a1c2c';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(x - size, y);
+        ctx.lineTo(x + size, y);
+        ctx.stroke();
+        ctx.fillStyle = '#f4f4f4';
+        ctx.strokeStyle = '#1a1c2c';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, size * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // ========================
+      // UI 控制
+      // ========================
+      updateUI() {
+        const controls = document.getElementById('controls');
+        const hint = document.getElementById('hint');
+        const status = document.getElementById('statusBar');
+        const dpad = document.getElementById('dpad');
+        controls.innerHTML = '';
+
+        if (this.state === 'start') {
+          status.innerHTML = `<span>👤 训练师</span><span>🎒 怪兽球: <strong>${this.balls}</strong></span>`;
+          hint.textContent = '点击上方卡片选择初始怪兽';
+          dpad.style.display = 'none';
+          this.renderStartButtons();
+          return;
+        }
+
+        status.innerHTML = `
+          <span>👤 训练师 | 队伍: ${this.playerTeam.length} 只</span>
+          <span>🎒 球:${this.balls} 药:${this.potions} 💰${this.gold}</span>
+        `;
+
+        if (this.state === 'world') {
+          dpad.style.display = window.innerWidth <= 640 ? 'grid' : 'none';
+          hint.textContent = '方向键 / WASD 或屏幕方向键移动，右上角橙色点是 BOSS';
+          controls.className = 'controls';
+          this.addButton(controls, '查看队伍', () => this.showTeam());
+          this.addButton(controls, '切换精灵', () => this.openSwitchMenu(false), this.playerTeam.length < 2);
+          this.addButton(controls, '治疗全部', () => this.healAll(), this.potions <= 0);
+          this.addButton(controls, '当前位置', () => this.log(`当前位置: (${this.playerPos.x}, ${this.playerPos.y})`, 'info'));
+          this.addButton(controls, '删除存档', () => {
+            this.deleteSave();
+            this.log('存档已删除，刷新页面重新开始。', 'info');
+          });
+        } else if (this.state === 'battle') {
+          dpad.style.display = 'none';
+          if (!this.canInput) {
+            hint.textContent = '战斗中...';
+            return;
+          }
+          controls.className = 'controls wide';
+          const moves = this.activeMonster.moves;
+          moves.forEach((move, i) => {
+            let label = move.name;
+            if (move.type === 'buff') label += ' ⬆️';
+            this.addButton(controls, label, () => this.playerAttack(i), false, move.type === 'buff' ? 'info' : 'primary');
+          });
+          this.addButton(controls, `切换`, () => this.openSwitchMenu(true), this.playerTeam.filter(m => m.hp > 0).length < 2, 'info');
+          this.addButton(controls, `捕捉`, () => this.tryCatch(), this.balls <= 0 || this.isBossBattle, 'success');
+          this.addButton(controls, `药水`, () => this.usePotion(), this.potions <= 0, 'info');
+          this.addButton(controls, `逃跑`, () => this.tryRun(), this.isBossBattle, 'danger');
+          hint.textContent = this.isBossBattle ? 'BOSS 战无法捕捉和逃跑！' : '选择行动（属性克制、残血更容易捕捉）';
+        } else if (this.state === 'shop') {
+          dpad.style.display = 'none';
+          controls.className = 'controls';
+          this.addButton(controls, `买球 (80💰)`, () => this.buyItem('ball'), this.gold < 80, 'success');
+          this.addButton(controls, `买药 (50💰)`, () => this.buyItem('potion'), this.gold < 50, 'info');
+          this.addButton(controls, '离开商店', () => this.leaveShop());
+          hint.textContent = `欢迎来到城镇商店！金币: ${this.gold}`;
+        } else if (this.state === 'switch') {
+          dpad.style.display = 'none';
+          controls.className = 'controls';
+          this.playerTeam.forEach((m, i) => {
+            const disabled = m.hp <= 0 || m === this.activeMonster;
+            this.addButton(controls, `${m.emoji} ${m.name} Lv.${m.level} HP:${m.hp}/${m.maxHp}`, () => this.switchToMonster(i), disabled);
+          });
+          this.addButton(controls, '取消', () => this.cancelSwitch());
+          hint.textContent = '选择要派出的精灵';
+        }
+      }
+
+      renderStartButtons() {
+        const controls = document.getElementById('controls');
+        controls.className = 'starter-grid';
+        const starters = ['charflame', 'bubblet', 'leafpup', 'sparkrat', 'guolaoshi'];
+        starters.forEach(key => {
+          const mon = MONSTERS[key];
+          const card = document.createElement('div');
+          card.className = 'starter-card';
+
+          const emoji = document.createElement('span');
+          emoji.className = 'emoji';
+          emoji.textContent = mon.emoji;
+
+          const name = document.createElement('strong');
+          name.textContent = mon.name;
+
+          const tag = document.createElement('span');
+          tag.className = `type-tag type-${mon.type}`;
+          tag.textContent = this.typeName(mon.type);
+
+          const skills = document.createElement('small');
+          skills.textContent = mon.moves.map(m => m.name).join(' / ');
+          skills.style.display = 'block';
+          skills.style.marginTop = '4px';
+          skills.style.opacity = '0.8';
+
+          card.appendChild(emoji);
+          card.appendChild(name);
+          card.appendChild(tag);
+          card.appendChild(skills);
+          card.addEventListener('click', () => {
+            this.sound.init();
+            this.chooseStarter(key);
+          });
+          controls.appendChild(card);
+        });
+
+        // 继续游戏按钮
+        if (this.hasSave()) {
+          const resume = document.createElement('button');
+          resume.textContent = '▶️ 继续冒险';
+          resume.className = 'primary resume-btn';
+          resume.addEventListener('click', () => {
+            this.sound.init();
+            this.loadGame();
+          });
+          controls.appendChild(resume);
+        }
+      }
+
+      addButton(container, text, onClick, disabled = false, className = '') {
+        const btn = document.createElement('button');
+        btn.textContent = text;
+        if (className) btn.className = className;
+        btn.disabled = disabled;
+        btn.addEventListener('click', onClick);
+        container.appendChild(btn);
+      }
+
+      typeName(type) {
+        const names = { fire: '火', water: '水', grass: '草', electric: '电', normal: '普通', dragon: '龙' };
+        return names[type] || type;
+      }
+
+      showTeam() {
+        const teamInfo = this.playerTeam.map(m => {
+          const buffs = m.buffs && m.buffs.length > 0 ? ` [${m.buffs.map(b => b.name).join(',')}]` : '';
+          return `${m.emoji} ${m.name} Lv.${m.level} HP:${m.hp}/${m.maxHp}${buffs}`;
+        }).join(' | ');
+        this.log(`队伍：${teamInfo}`, 'info');
+      }
+
+      healAll() {
+        if (this.potions <= 0) return;
+        const needsHeal = this.playerTeam.some(m => m.hp < m.maxHp);
+        if (!needsHeal) {
+          this.log('所有怪兽 HP 已满，不需要治疗。');
+          return;
+        }
+        this.potions--;
+        this.playerTeam = this.playerTeam.map(m => {
+          const healed = { ...m, hp: m.maxHp, buffs: m.buffs ? [...m.buffs] : [] };
+          if (m === this.activeMonster) this.activeMonster = healed;
+          return healed;
+        });
+        this.sound.playHeal();
+        this.log('使用了全队恢复药水，所有怪兽 HP 回满！', 'good');
+        this.saveGame();
+        this.updateUI();
+      }
+    }
+
+    const game = new Game();
+    game.updateUI();
+    game.updateCamera();
+  </script>
+</body>
+</html>
